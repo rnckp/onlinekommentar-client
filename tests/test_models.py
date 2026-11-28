@@ -177,6 +177,22 @@ def test_model_errors_do_not_display_input_values() -> None:
     assert "example-sensitive-value" not in str(error.value)
 
 
+@pytest.mark.parametrize(
+    ("model", "fields"),
+    [
+        (Person, {"name": "Example author"}),
+        (LegislativeAct, {"title": "Example act"}),
+        (CommentarySearchResult, {"data": []}),
+    ],
+)
+def test_from_json_preserves_response_containing_its_own_raw_field(
+    model: type[Person] | type[LegislativeAct] | type[CommentarySearchResult],
+    fields: dict[str, object],
+) -> None:
+    payload = {**fields, "raw": {"upstream": True}}
+    assert model.from_json(payload).raw == payload
+
+
 @pytest.mark.parametrize("identifier", [1.0, 1.5, float("inf"), float("nan"), True, b"id", "  "])
 def test_identifier_rejects_values_outside_string_integer_contract(identifier: object) -> None:
     with pytest.raises(ValidationError):

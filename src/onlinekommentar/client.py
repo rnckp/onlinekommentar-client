@@ -40,22 +40,8 @@ def _retry_after(value: str | None) -> float | None:
         return None
 
 
-def _quote_segment(value: str | int) -> str:
-    return quote(str(value), safe="")
-
-
 def _params(**values: Any) -> dict[str, Any]:
     return {key: value for key, value in values.items() if value is not None}
-
-
-def _argument_names_with_values(**values: Any) -> list[str]:
-    return [key for key, value in values.items() if value is not None]
-
-
-def _raise_for_combined_resumption_token(arguments: list[str]) -> None:
-    if arguments:
-        argument_names = ", ".join(arguments)
-        raise ValueError(f"resumption_token cannot be combined with: {argument_names}")
 
 
 class OnlinekommentarClient:
@@ -93,11 +79,7 @@ class OnlinekommentarClient:
         self.rate_limit_delay = effective_config.rate_limit_delay
         self.default_language = effective_config.default_language
         self._last_request_time: float | None = None
-        self._client = httpx.Client(
-            timeout=self.timeout,
-            transport=transport,
-            headers={"Accept": "application/json"},
-        )
+        self._client = httpx.Client(timeout=self.timeout, transport=transport)
 
     def __enter__(self) -> Self:
         return self
@@ -118,12 +100,8 @@ class OnlinekommentarClient:
                 time.sleep(self.rate_limit_delay - elapsed)
         self._last_request_time = time.monotonic()
 
-    def _url(self, path: str) -> str:
-        return f"{self.base_url}{path}"
-
-    def _request(
+    def _get(
         self,
-        method: str,
         path: str,
         *,
         params: dict[str, Any] | None = None,
@@ -139,7 +117,7 @@ class OnlinekommentarClient:
             self._rate_limit()
             delay = min(self.config.retry_backoff * 2**attempt, self.config.max_retry_delay)
             try:
-                response = self._client.request(method, self._url(path), **request_kwargs)
+                response = self._client.get(f"{self.base_url}{path}", **request_kwargs)
             except _RETRY_EXCEPTIONS:
                 if attempt == self.config.max_retries:
                     raise
@@ -166,19 +144,10 @@ class OnlinekommentarClient:
         params: dict[str, Any] | None = None,
         timeout: float | None = None,
     ) -> dict[str, Any]:
-        data = self._request("GET", path, params=params, timeout=timeout).json()
+        data = self._get(path, params=params, timeout=timeout).json()
         if not isinstance(data, dict):
             raise ValueError(f"Expected JSON object from {path}")
         return data
-
-    def _get_text(
-        self,
-        path: str,
-        *,
-        params: dict[str, Any] | None = None,
-        timeout: float | None = None,
-    ) -> str:
-        return self._request("GET", path, params=params, timeout=timeout).text
 
     def list_commentaries(
         self,
@@ -288,7 +257,7 @@ class OnlinekommentarClient:
         ):
             raise ValueError("commentary_id must be a nonempty identifier, not a dot segment")
         return self._get_json(
-            f"/api/commentaries/{_quote_segment(commentary_id)}", timeout=request_timeout
+            f"/api/commentaries/{quote(str(commentary_id), safe='')}", timeout=request_timeout
         )
 
     # OAI-PMH helpers
@@ -307,22 +276,19 @@ class OnlinekommentarClient:
     ) -> str:
         """Call the OAI-PMH endpoint and return the XML response text."""
         if resumption_token is not None:
-            _raise_for_combined_resumption_token(
-                _argument_names_with_values(
-                    metadata_prefix=metadata_prefix,
-                    identifier=identifier,
-                    from_date=from_date,
-                    until=until,
-                    set_spec=set_spec,
+            conflicts = _params(
+                metadata_prefix=metadata_prefix,
+                identifier=identifier,
+                from_date=from_date,
+                until=until,
+                set_spec=set_spec,
+            )
+            if conflicts:
+                raise ValueError(
+                    f"resumption_token cannot be combined with: {', '.join(conflicts)}"
                 )
-            )
-            return self._get_text(
-                "/oai",
-                params=_params(verb=verb, resumptionToken=resumption_token),
-                timeout=request_timeout,
-            )
 
-        return self._get_text(
+        return self._get(
             "/oai",
             params=_params(
                 verb=verb,
@@ -336,7 +302,7 @@ class OnlinekommentarClient:
                 },
             ),
             timeout=request_timeout,
-        )
+        ).text
 
     def identify(self, *, request_timeout: float | None = None) -> str:
         """Get OAI-PMH repository information."""

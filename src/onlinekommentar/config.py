@@ -13,7 +13,6 @@ from pydantic import (
     ConfigDict,
     Field,
     TypeAdapter,
-    ValidationInfo,
     field_validator,
 )
 
@@ -71,7 +70,7 @@ class OnlinekommentarConfig(BaseModel):
             _ = parsed.port  # Access validates the port range and syntax.
         except ValueError as error:
             raise ValueError("base_url must have a valid port") from error
-        if parsed.query or parsed.fragment or "?" in value or "#" in value:
+        if "?" in value or "#" in value:
             raise ValueError("base_url must not include a query or fragment")
         if parsed.username is not None or parsed.password is not None:
             raise ValueError("base_url must not include credentials")
@@ -86,10 +85,10 @@ class OnlinekommentarConfig(BaseModel):
 
     @field_validator("rate_limit_delay")
     @classmethod
-    def _validate_duration(cls, value: float, info: ValidationInfo) -> float:
+    def _validate_rate_limit_delay(cls, value: float) -> float:
         if not math.isfinite(value):
-            raise ValueError(f"{info.field_name} must be finite")
-        if info.field_name == "rate_limit_delay" and value < 0:
+            raise ValueError("rate_limit_delay must be finite")
+        if value < 0:
             raise ValueError("rate_limit_delay must be greater than or equal to 0")
         return value
 

@@ -45,6 +45,11 @@ class _APIModel(BaseModel):
             return {**value, "raw": value.copy()}
         return value
 
+    @classmethod
+    def from_json(cls, data: dict[str, Any]) -> Self:
+        """Validate the JSON response and preserve the full payload."""
+        return cls.model_validate({**data, "raw": data})
+
 
 class Person(_APIModel):
     """An author or editor returned by the commentary API."""
@@ -54,11 +59,6 @@ class Person(_APIModel):
     )
     name: NonemptyString
 
-    @classmethod
-    def from_json(cls, data: dict[str, Any]) -> Self:
-        """Validate a person from API JSON, raising ValueError on invalid data."""
-        return cls.model_validate({**data, "raw": data})
-
 
 class LegislativeAct(_APIModel):
     """A legislative act referenced by a commentary."""
@@ -67,11 +67,6 @@ class LegislativeAct(_APIModel):
         default=None, validation_alias=AliasChoices("legislative_act_id", "id")
     )
     title: NonemptyString
-
-    @classmethod
-    def from_json(cls, data: dict[str, Any]) -> Self:
-        """Validate a legislative act from API JSON."""
-        return cls.model_validate({**data, "raw": data})
 
 
 class Commentary(_APIModel):
@@ -130,8 +125,3 @@ class CommentarySearchResult(_APIModel):
                 if key in value and not isinstance(value[key], dict):
                     raise ValueError(f"{key} must be an object")
         return value
-
-    @classmethod
-    def from_json(cls, data: dict[str, Any]) -> Self:
-        """Validate a paginated API response without dropping malformed records."""
-        return cls.model_validate({**data, "raw": data})
